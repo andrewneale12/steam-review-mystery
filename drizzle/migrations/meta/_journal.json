@@ -8,6 +8,13 @@
       "when": 1797443328193,
       "tag": "0000_create_steamguess_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797444776120,
+      "tag": "0001_add_endless_mode",
+      "breakpoints": true
     }
   ]
 }

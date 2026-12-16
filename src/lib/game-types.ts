@@ -59,9 +59,27 @@ export type DailyState = {
   stats: PlayerStats;
 };
 
-export type GameError = "steam_rate_limited" | "steam_unavailable" | "day_changed" | "no_games";
+export type EndlessStats = { played: number; won: number; currentStreak: number; maxStreak: number };
+
+export type EndlessState = {
+  roundId: string;
+  /** 1 for the player's first endless game, and so on. */
+  roundNumber: number;
+  maxGuesses: number;
+  status: GameStatus;
+  guesses: Guess[];
+  reviews: Review[];
+  totalReviews: number;
+  /** Null until the player has finished this round. */
+  answer: Answer | null;
+  stats: EndlessStats;
+};
+
+export type GameError = "steam_rate_limited" | "steam_unavailable" | "day_changed" | "round_changed" | "no_games";
 
 export type StateResult = { ok: true; state: DailyState } | { ok: false; error: GameError };
+
+export type EndlessResult = { ok: true; state: EndlessState } | { ok: false; error: GameError };
 
 export type SearchResult = { appId: number; name: string; image: string | null };
 

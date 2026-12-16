@@ -1,5 +1,5 @@
 import { activeStreak, winPercentage } from "@/lib/daily";
-import type { PlayerStats } from "@/lib/game-types";
+import type { EndlessStats, PlayerStats } from "@/lib/game-types";
 import { cn } from "@/lib/utils";
 
 export function StatsPanel({ stats, today, highlight }: { stats: PlayerStats; today: string; highlight?: number | null }) {
@@ -46,5 +46,25 @@ export function StatsPanel({ stats, today, highlight }: { stats: PlayerStats; to
         </ul>
       </div>
     </div>
+  );
+}
+
+export function EndlessStatsPanel({ stats }: { stats: EndlessStats }) {
+  const items = [
+    { label: "Played", value: stats.played },
+    { label: "Won", value: stats.won },
+    { label: "Win %", value: winPercentage(stats) },
+    { label: "Win streak", value: stats.currentStreak },
+    { label: "Best streak", value: stats.maxStreak },
+  ];
+  return (
+    <dl className="grid grid-cols-5 gap-1.5 text-center">
+      {items.map((item) => (
+        <div key={item.label} className="rounded-md bg-surface/60 px-1 py-2.5">
+          <dd className="font-display text-2xl font-bold leading-none text-accent-foreground sm:text-3xl">{item.value}</dd>
+          <dt className="mt-1 text-[10px] uppercase tracking-wider text-muted-foreground sm:text-[11px]">{item.label}</dt>
+        </div>
+      ))}
+    </dl>
   );
 }

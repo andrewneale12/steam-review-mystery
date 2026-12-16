@@ -1,19 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
+  ArrowRight,
   BarChart3,
+  CalendarDays,
   Check,
   CircleHelp,
   Clock,
   ExternalLink,
   Flame,
+  Infinity as InfinityIcon,
   Loader2,
   RefreshCw,
   Share2,
   SkipForward,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,23 +25,24 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { usePlayerId } from "@/hooks/use-player-id";
 import { activeStreak, buildShareText, formatCountdown, msUntilNextUtcDay, utcDateString } from "@/lib/daily";
-import { getDailyState, submitGuess } from "@/lib/game.functions";
-import type { DailyState, GameError, Guess, SearchResult, StateResult } from "@/lib/game-types";
+import { getDailyState, getEndlessState, startEndlessRound, submitEndlessGuess, submitGuess } from "@/lib/game.functions";
+import type { DailyState, EndlessResult, GameError, Guess, SearchResult, StateResult } from "@/lib/game-types";
 import { cn } from "@/lib/utils";
 import { GameSearch } from "./GameSearch";
 import { Logo } from "./Logo";
 import { LockedReview, ReviewCard } from "./ReviewCard";
-import { StatsPanel } from "./StatsPanel";
+import { EndlessStatsPanel, StatsPanel } from "./StatsPanel";
 
 const ERROR_TEXT: Record<GameError, { title: string; body: string }> = {
   steam_rate_limited: {
     title: "Steam is busy",
-    body: "Steam is limiting requests right now. Today's reviews will load if you try again in a minute.",
+    body: "Steam is limiting requests right now. The reviews will load if you try again in a minute.",
   },
   steam_unavailable: {
     title: "Couldn't reach Steam",
-    body: "Steam didn't answer, so today's reviews couldn't be loaded. Try again in a moment.",
+    body: "Steam didn't answer, so the reviews couldn't be loaded. Try again in a moment.",
   },
+  round_changed: { title: "This round has moved on", body: "Loading your current game…" },
   day_changed: { title: "A new day has started", body: "Loading the new mystery game…" },
   no_games: { title: "No game today", body: "There are no games in the pool yet. Check back soon." },
 };
@@ -104,7 +109,8 @@ function HowToPlay({ open, onOpenChange }: { open: boolean; onOpenChange: (open:
     "Search for any game on Steam and lock in your guess.",
     "Every wrong guess or skip unlocks another review. You get six guesses.",
     "The game's title is hidden inside reviews as █████.",
-    "A new game arrives for everyone at midnight UTC. Win on consecutive days to build a streak.",
+    "A new daily game arrives for everyone at midnight UTC. Win on consecutive days to build a streak.",
+    "Want more? Endless mode gives you a new game whenever you finish one, with its own win streak.",
   ];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -128,7 +134,19 @@ function HowToPlay({ open, onOpenChange }: { open: boolean; onOpenChange: (open:
   );
 }
 
-function ResultPanel({ state, onShare, onStats }: { state: DailyState; onShare: () => void; onStats: () => void }) {
+function ResultPanel({
+  state,
+  label,
+  lostTitle,
+  actions,
+  footer,
+}: {
+  state: Pick<DailyState, "status" | "guesses" | "answer">;
+  label: string;
+  lostTitle: string;
+  actions: ReactNode;
+  footer: ReactNode;
+}) {
   const [imageOk, setImageOk] = useState(true);
   const answer = state.answer;
   if (!answer) return null;
@@ -150,7 +168,7 @@ function ResultPanel({ state, onShare, onStats }: { state: DailyState; onShare: 
             ? state.guesses.length === 1
               ? "First try!"
               : `Solved in ${state.guesses.length} guesses`
-            : "Better luck tomorrow"}
+            : lostTitle}
         </h2>
       </div>
       {imageOk && (
@@ -166,17 +184,10 @@ function ResultPanel({ state, onShare, onStats }: { state: DailyState; onShare: 
       )}
       <div className="space-y-4 p-4">
         <div>
-          <p className="text-xs uppercase tracking-widest text-muted-foreground">Today's game was</p>
+          <p className="text-xs uppercase tracking-widest text-muted-foreground">{label}</p>
           <p className="font-display text-2xl font-bold leading-tight text-accent-foreground">{answer.name}</p>
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Button onClick={onShare} className="bg-gradient-primary font-display text-base font-bold tracking-wide text-primary-foreground hover:opacity-90">
-            <Share2 /> Share result
-          </Button>
-          <Button variant="secondary" onClick={onStats} className="font-display text-base font-semibold tracking-wide">
-            <BarChart3 /> Statistics
-          </Button>
-        </div>
+        <div className="grid grid-cols-2 gap-2">{actions}</div>
         <a
           href={answer.storeUrl}
           target="_blank"
@@ -185,10 +196,7 @@ function ResultPanel({ state, onShare, onStats }: { state: DailyState; onShare: 
         >
           View on Steam <ExternalLink className="size-3.5" />
         </a>
-        <div className="flex items-center justify-between rounded-md bg-surface/60 px-3 py-2.5">
-          <span className="text-sm text-muted-foreground">Next game in</span>
-          <Countdown className="text-2xl text-accent-foreground" />
-        </div>
+        {footer}
       </div>
     </section>
   );
@@ -207,27 +215,62 @@ function LoadingGame() {
   );
 }
 
-export function Game() {
+const PRIMARY_BUTTON = "bg-gradient-primary font-display text-base font-bold tracking-wide text-primary-foreground hover:opacity-90";
+
+function ModeSwitch({ mode }: { mode: "daily" | "endless" }) {
+  const item = (active: boolean) =>
+    cn(
+      "inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-display text-base font-semibold tracking-wide transition-colors",
+      active ? "bg-gradient-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+    );
+  return (
+    <nav aria-label="Game mode" className="mt-5 inline-flex rounded-full border bg-card/70 p-1">
+      <Link to="/" className={item(mode === "daily")} aria-current={mode === "daily" ? "page" : undefined}>
+        <CalendarDays className="size-4" aria-hidden="true" /> Daily
+      </Link>
+      <Link to="/endless" className={item(mode === "endless")} aria-current={mode === "endless" ? "page" : undefined}>
+        <InfinityIcon className="size-4" aria-hidden="true" /> Endless
+      </Link>
+    </nav>
+  );
+}
+
+export function Game({ mode }: { mode: "daily" | "endless" }) {
   const playerId = usePlayerId();
   const queryClient = useQueryClient();
-  const loadState = useServerFn(getDailyState);
+  const loadDaily = useServerFn(getDailyState);
+  const loadEndless = useServerFn(getEndlessState);
   const sendGuess = useServerFn(submitGuess);
+  const sendEndlessGuess = useServerFn(submitEndlessGuess);
+  const startRound = useServerFn(startEndlessRound);
   const now = useNow();
   const [selected, setSelected] = useState<SearchResult | null>(null);
   const [searchKey, setSearchKey] = useState(0);
   const [showHelp, setShowHelp] = useState(false);
   const [showStats, setShowStats] = useState(false);
-  const queryKey = useMemo(() => ["daily-state", playerId], [playerId]);
+  const dailyKey = useMemo(() => ["daily-state", playerId], [playerId]);
+  const endlessKey = useMemo(() => ["endless-state", playerId], [playerId]);
+  const queryKey = mode === "daily" ? dailyKey : endlessKey;
 
-  const query = useQuery({
-    queryKey,
-    queryFn: () => loadState({ data: { playerId: playerId ?? "" } }),
-    enabled: playerId !== null,
+  const dailyQuery = useQuery({
+    queryKey: dailyKey,
+    queryFn: () => loadDaily({ data: { playerId: playerId ?? "" } }),
+    enabled: playerId !== null && mode === "daily",
     staleTime: 30_000,
     retry: 1,
   });
+  const endlessQuery = useQuery({
+    queryKey: endlessKey,
+    queryFn: () => loadEndless({ data: { playerId: playerId ?? "" } }),
+    enabled: playerId !== null && mode === "endless",
+    staleTime: 30_000,
+    retry: 1,
+  });
+  const query = mode === "daily" ? dailyQuery : endlessQuery;
   const result = query.data;
-  const state = result?.ok ? result.state : null;
+  const daily = mode === "daily" && dailyQuery.data?.ok ? dailyQuery.data.state : null;
+  const endless = mode === "endless" && endlessQuery.data?.ok ? endlessQuery.data.state : null;
+  const state = daily ?? endless;
 
   // First visit on this device: explain the game once.
   useEffect(() => {
@@ -241,43 +284,53 @@ export function Game() {
     }
   }, []);
 
-  // When the UTC day rolls over while the page is open, load the new game.
+  // When the UTC day rolls over while the page is open, load the new daily game.
   const rolledFor = useRef<string | null>(null);
   const today = now ? utcDateString(now) : null;
   useEffect(() => {
-    if (!state || !today || today === state.date || rolledFor.current === today) return;
+    if (!daily || !today || today === daily.date || rolledFor.current === today) return;
     rolledFor.current = today;
-    void queryClient.invalidateQueries({ queryKey });
-  }, [state, today, queryClient, queryKey]);
+    void queryClient.invalidateQueries({ queryKey: dailyKey });
+  }, [daily, today, queryClient, dailyKey]);
+
+  function resetSearch() {
+    setSelected(null);
+    setSearchKey((k) => k + 1);
+  }
 
   const guess = useMutation({
-    mutationFn: (input: { game: SearchResult | null }) => {
-      if (!playerId || !state) throw new Error("Game not loaded");
-      return sendGuess({
-        data: {
-          playerId,
-          date: state.date,
-          appId: input.game?.appId ?? null,
-          name: input.game?.name ?? "",
-          skip: input.game === null,
-        },
-      });
+    mutationFn: (input: { game: SearchResult | null }): Promise<StateResult | EndlessResult> => {
+      const answer = { appId: input.game?.appId ?? null, name: input.game?.name ?? "", skip: input.game === null };
+      if (playerId && daily) return sendGuess({ data: { playerId, date: daily.date, ...answer } });
+      if (playerId && endless) return sendEndlessGuess({ data: { playerId, roundId: endless.roundId, ...answer } });
+      throw new Error("Game not loaded");
     },
-    onSuccess: (res: StateResult) => {
+    onSuccess: (res) => {
       if (res.ok) {
         queryClient.setQueryData(queryKey, res);
-        setSelected(null);
-        setSearchKey((k) => k + 1);
-        return;
-      }
-      if (res.error === "day_changed") {
-        toast.info("A new day has started — loading the new game.");
+        resetSearch();
+      } else if (res.error === "day_changed" || res.error === "round_changed") {
+        toast.info(res.error === "day_changed" ? "A new day has started — loading the new game." : "Loading your current game.");
         void queryClient.invalidateQueries({ queryKey });
       } else {
         toast.error(ERROR_TEXT[res.error].title, { description: "Your guess wasn't counted. Try again in a moment." });
       }
     },
     onError: () => toast.error("That guess didn't go through", { description: "Check your connection and try again." }),
+  });
+
+  const nextRound = useMutation({
+    mutationFn: () => startRound({ data: { playerId: playerId ?? "" } }),
+    onSuccess: (res) => {
+      if (res.ok) {
+        queryClient.setQueryData(endlessKey, res);
+        resetSearch();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        toast.error(ERROR_TEXT[res.error].title, { description: "The next game couldn't be loaded. Try again in a moment." });
+      }
+    },
+    onError: () => toast.error("The next game couldn't be loaded", { description: "Check your connection and try again." }),
   });
 
   const guessedIds = useMemo(() => {
@@ -287,12 +340,12 @@ export function Game() {
   }, [state]);
 
   async function share() {
-    if (!state) return;
+    if (!daily) return;
     const text = buildShareText({
-      dayNumber: state.dayNumber,
-      guesses: state.guesses,
-      status: state.status,
-      streak: activeStreak(state.stats, state.date),
+      dayNumber: daily.dayNumber,
+      guesses: daily.guesses,
+      status: daily.status,
+      streak: activeStreak(daily.stats, daily.date),
       url: window.location.origin,
     });
     try {
@@ -309,18 +362,26 @@ export function Game() {
   }
 
   const playing = state?.status === "playing";
-  const streak = state ? activeStreak(state.stats, state.date) : 0;
+  const streak = daily ? activeStreak(daily.stats, daily.date) : (endless?.stats.currentStreak ?? 0);
   const guessesLeft = state ? state.maxGuesses - state.guesses.length : 0;
   const error: GameError | "unknown" | null = query.isError ? "unknown" : result && !result.ok ? result.error : null;
+  const statsButton = (
+    <Button variant="secondary" onClick={() => setShowStats(true)} className="font-display text-base font-semibold tracking-wide">
+      <BarChart3 /> Statistics
+    </Button>
+  );
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
       <header className="flex flex-col items-center pt-5 sm:pt-8">
         <div className="flex w-full items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 rounded-full border bg-card/70 px-3 py-1.5 text-sm" title="Daily streak">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full border bg-card/70 px-3 py-1.5 text-sm"
+            title={mode === "daily" ? "Daily streak" : "Endless win streak"}
+          >
             <Flame className={cn("size-4", streak > 0 ? "text-primary" : "text-muted-foreground")} aria-hidden="true" />
             <span className="font-display font-bold text-accent-foreground">{streak}</span>
-            <span className="text-muted-foreground">day streak</span>
+            <span className="text-muted-foreground">{mode === "daily" ? "day streak" : "win streak"}</span>
           </span>
           <nav className="flex gap-1" aria-label="Game menu">
             <Button variant="ghost" size="sm" onClick={() => setShowHelp(true)}>
@@ -337,14 +398,29 @@ export function Game() {
           <Logo />
         </h1>
         <p className="mt-3 max-w-md text-center text-sm text-muted-foreground sm:text-base">
-          Name today's mystery Steam game from real player reviews.
+          {mode === "daily"
+            ? "Name today's mystery Steam game from real player reviews."
+            : "Keep guessing: a new mystery Steam game as soon as you finish one."}
         </p>
-        <div className="mt-5 inline-flex items-center gap-3 rounded-full border bg-card/70 px-4 py-2">
-          <Clock className="size-4 text-primary" aria-hidden="true" />
-          <span className="text-sm text-muted-foreground">
-            {state ? `Daily #${state.dayNumber}` : "Daily challenge"} · next game in
-          </span>
-          <Countdown className="text-lg text-accent-foreground" />
+        <ModeSwitch mode={mode} />
+        <div className="mt-4 inline-flex items-center gap-3 rounded-full border bg-card/70 px-4 py-2">
+          {mode === "daily" ? (
+            <>
+              <Clock className="size-4 text-primary" aria-hidden="true" />
+              <span className="text-sm text-muted-foreground">
+                {daily ? `Daily #${daily.dayNumber}` : "Daily challenge"} · next game in
+              </span>
+              <Countdown className="text-lg text-accent-foreground" />
+            </>
+          ) : (
+            <>
+              <InfinityIcon className="size-4 text-primary" aria-hidden="true" />
+              <span className="text-sm text-muted-foreground">Endless mode</span>
+              <span className="font-display text-lg font-bold tracking-wider text-accent-foreground">
+                {endless ? `Game ${endless.roundNumber}` : "Game –"}
+              </span>
+            </>
+          )}
         </div>
       </header>
 
@@ -355,7 +431,7 @@ export function Game() {
               {error === "unknown" ? "Something went wrong" : ERROR_TEXT[error].title}
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              {error === "unknown" ? "Today's game couldn't be loaded. Check your connection and try again." : ERROR_TEXT[error].body}
+              {error === "unknown" ? "The game couldn't be loaded. Check your connection and try again." : ERROR_TEXT[error].body}
             </p>
             <Button className="mt-4" onClick={() => void query.refetch()} disabled={query.isFetching}>
               {query.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />} Try again
@@ -387,7 +463,7 @@ export function Game() {
                     <Button
                       disabled={!selected || guess.isPending}
                       onClick={() => selected && guess.mutate({ game: selected })}
-                      className="h-11 bg-gradient-primary font-display text-lg font-bold tracking-wide text-primary-foreground hover:opacity-90"
+                      className={cn(PRIMARY_BUTTON, "h-11 text-lg")}
                     >
                       {guess.isPending && <Loader2 className="animate-spin" />} Guess
                     </Button>
@@ -404,7 +480,48 @@ export function Game() {
                 </section>
               ) : (
                 <>
-                  <ResultPanel state={state} onShare={() => void share()} onStats={() => setShowStats(true)} />
+                  {daily ? (
+                    <ResultPanel
+                      state={daily}
+                      label="Today's game was"
+                      lostTitle="Better luck tomorrow"
+                      actions={
+                        <>
+                          <Button onClick={() => void share()} className={PRIMARY_BUTTON}>
+                            <Share2 /> Share result
+                          </Button>
+                          {statsButton}
+                        </>
+                      }
+                      footer={
+                        <>
+                          <div className="flex items-center justify-between rounded-md bg-surface/60 px-3 py-2.5">
+                            <span className="text-sm text-muted-foreground">Next game in</span>
+                            <Countdown className="text-2xl text-accent-foreground" />
+                          </div>
+                          <Link to="/endless" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+                            <InfinityIcon className="size-4" aria-hidden="true" /> Keep playing in Endless mode
+                          </Link>
+                        </>
+                      }
+                    />
+                  ) : (
+                    <ResultPanel
+                      key={endless?.roundId}
+                      state={state}
+                      label="The game was"
+                      lostTitle="Out of guesses"
+                      actions={
+                        <>
+                          <Button onClick={() => nextRound.mutate()} disabled={nextRound.isPending} className={PRIMARY_BUTTON}>
+                            {nextRound.isPending ? <Loader2 className="animate-spin" /> : <ArrowRight />} Next game
+                          </Button>
+                          {statsButton}
+                        </>
+                      }
+                      footer={null}
+                    />
+                  )}
                   <section aria-label="Your guesses" className="space-y-3 rounded-lg border bg-card p-4 shadow-panel">
                     <GuessPips guesses={state.guesses} max={state.maxGuesses} />
                     <GuessHistory guesses={state.guesses} />
@@ -416,7 +533,7 @@ export function Game() {
             <section aria-label="Reviews" className="space-y-3 lg:order-1">
               <div className="flex items-baseline justify-between">
                 <h2 className="font-display text-xl font-bold uppercase tracking-widest text-accent-foreground">
-                  {playing ? "Player reviews" : "All of today's reviews"}
+                  {playing ? "Player reviews" : mode === "daily" ? "All of today's reviews" : "All of this game's reviews"}
                 </h2>
                 <span className="text-sm text-muted-foreground">
                   {state.reviews.length} of {state.totalReviews} revealed
@@ -427,7 +544,7 @@ export function Game() {
                 .reverse()
                 .map(({ review, index }) => (
                   <ReviewCard
-                    key={review.id}
+                    key={`${endless?.roundId ?? ""}${review.id}`}
                     review={review}
                     index={index}
                     isNew={playing && index === state.reviews.length - 1 && index > 0}
@@ -450,16 +567,15 @@ export function Game() {
       <Dialog open={showStats} onOpenChange={setShowStats}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="font-display text-2xl tracking-wide">Statistics</DialogTitle>
-            <DialogDescription>Your results on this device.</DialogDescription>
+            <DialogTitle className="font-display text-2xl tracking-wide">
+              {mode === "daily" ? "Statistics" : "Endless statistics"}
+            </DialogTitle>
+            <DialogDescription>Your {mode === "daily" ? "daily" : "endless"} results on this device.</DialogDescription>
           </DialogHeader>
-          {state && (
-            <StatsPanel
-              stats={state.stats}
-              today={state.date}
-              highlight={state.status === "won" ? state.guesses.length : null}
-            />
+          {daily && (
+            <StatsPanel stats={daily.stats} today={daily.date} highlight={daily.status === "won" ? daily.guesses.length : null} />
           )}
+          {endless && <EndlessStatsPanel stats={endless.stats} />}
         </DialogContent>
       </Dialog>
     </div>

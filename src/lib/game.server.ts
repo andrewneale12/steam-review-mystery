@@ -33,7 +33,7 @@ export type DailyRow = { game_date: string; app_id: number; name: string; source
 
 export class NoGamesError extends Error {}
 
-function fail(context: string, error: { message: string } | null): void {
+export function fail(context: string, error: { message: string } | null): void {
   if (error) throw new Error(`${context}: ${error.message}`);
 }
 
@@ -170,7 +170,7 @@ function buildState(
   };
 }
 
-function toError(error: unknown): GameError | null {
+export function toError(error: unknown): GameError | null {
   if (error instanceof SteamError) return error.kind === "rate_limited" ? "steam_rate_limited" : "steam_unavailable";
   if (error instanceof NoGamesError) return "no_games";
   return null;

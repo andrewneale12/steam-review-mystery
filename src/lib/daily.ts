@@ -1,6 +1,7 @@
 import {
   LAUNCH_DATE,
   MAX_GUESSES,
+  type EndlessStats,
   type GameStatus,
   type Guess,
   type PlayerStats,
@@ -127,7 +128,32 @@ export function activeStreak(stats: PlayerStats, today: string): number {
   return daysBetween(stats.lastPlayedDate, today) <= 1 ? stats.currentStreak : 0;
 }
 
-export function winPercentage(stats: PlayerStats): number {
+/** Records a finished endless round. The endless streak counts wins in a row, whatever the day. */
+export function applyEndlessResult(stats: EndlessStats, won: boolean): EndlessStats {
+  const currentStreak = won ? stats.currentStreak + 1 : 0;
+  return {
+    played: stats.played + 1,
+    won: stats.won + (won ? 1 : 0),
+    currentStreak,
+    maxStreak: Math.max(stats.maxStreak, currentStreak),
+  };
+}
+
+/**
+ * The games an endless round may use: never today's or an upcoming daily game (that would spoil
+ * it), and not one the player saw recently while other games remain.
+ */
+export function endlessCandidates<T extends { app_id: number }>(
+  pool: readonly T[],
+  dailyIds: ReadonlySet<number>,
+  recentIds: ReadonlySet<number>,
+): T[] {
+  const safe = pool.filter((g) => !dailyIds.has(g.app_id));
+  const fresh = safe.filter((g) => !recentIds.has(g.app_id));
+  return fresh.length > 0 ? fresh : safe;
+}
+
+export function winPercentage(stats: { played: number; won: number }): number {
   return stats.played === 0 ? 0 : Math.round((stats.won / stats.played) * 100);
 }
 

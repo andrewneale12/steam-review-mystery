@@ -22,5 +22,5 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  return <Game />;
+  return <Game mode="daily" />;
 }

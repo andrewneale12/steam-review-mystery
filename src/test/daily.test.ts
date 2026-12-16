@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_STATS,
   activeStreak,
+  applyEndlessResult,
   applyResult,
   buildShareText,
   dayNumber,
+  endlessCandidates,
   isCorrectGuess,
   msUntilNextUtcDay,
   pickDailyGame,
@@ -86,6 +88,22 @@ describe("player statistics", () => {
     expect(activeStreak(s, "2026-12-18")).toBe(0);
     s = applyResult(s, "2026-12-18", true, 3);
     expect(s.currentStreak).toBe(1);
+  });
+});
+
+describe("endless mode", () => {
+  it("never uses today's or an upcoming daily game, and avoids recent games while others remain", () => {
+    const games = [{ app_id: 1 }, { app_id: 2 }, { app_id: 3 }];
+    expect(endlessCandidates(games, new Set([1]), new Set([2]))).toEqual([{ app_id: 3 }]);
+    expect(endlessCandidates(games, new Set([1]), new Set([2, 3]))).toEqual([{ app_id: 2 }, { app_id: 3 }]);
+    expect(endlessCandidates(games, new Set([1, 2, 3]), new Set())).toEqual([]);
+  });
+
+  it("counts wins in a row and resets the streak on a loss", () => {
+    let s = { played: 0, won: 0, currentStreak: 0, maxStreak: 0 };
+    s = applyEndlessResult(applyEndlessResult(s, true), true);
+    expect(s).toEqual({ played: 2, won: 2, currentStreak: 2, maxStreak: 2 });
+    expect(applyEndlessResult(s, false)).toEqual({ played: 3, won: 2, currentStreak: 0, maxStreak: 2 });
   });
 });
 

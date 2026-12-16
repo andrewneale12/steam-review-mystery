@@ -34,6 +34,7 @@ use the editor.
 - The day's answer never reaches a browser before that player finishes: game tables (`games`, `daily_games`, `player_games`, `player_stats`) have no browser grants, and only `src/lib/*.server.ts` reads them with the admin client. Why: any browser-readable row would leak the answer.
 - Guesses are judged on the server (`recordGuess`), and the state sent to the client holds only unlocked reviews. Why: client-side checks would expose the answer.
 - All Steam requests go through `src/lib/steam.server.ts`; the browser never calls Steam. Reviews try `/appreviews/<id>` first and fall back to `/ajaxappreviews/<id>`. Why: the first path was redirecting to the store home page when this was built.
+- Endless rounds (`src/lib/endless.server.ts`) never use today's or an upcoming daily game, keep their answer server-side until the round ends, and take reviews saved on `games.reviews` (refreshed weekly). Why: endless play must not spoil the daily game or hit Steam every round.
 - A day's reviews are stored once in `daily_games.reviews` (title already redacted) and reused. Why: every player sees the same clues and Steam is not hit per player.
 - Game rules (UTC date, deterministic pick, streaks, share text, review selection) are pure functions in `src/lib/daily.ts` and `src/lib/reviews.ts`, covered by `src/test/daily.test.ts`. Why: they must stay testable without Steam or the database.
 - Players are identified by a random id kept in the browser and passed to server functions; only the admin area uses sign-in. Why: the owner chose play without accounts.

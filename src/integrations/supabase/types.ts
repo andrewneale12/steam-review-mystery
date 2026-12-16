@@ -42,12 +42,54 @@ export type Database = {
         }
         Relationships: []
       }
+      endless_rounds: {
+        Row: {
+          app_id: number
+          created_at: string
+          finished_at: string | null
+          guess_count: number
+          guesses: NonNullable<Json>
+          id: string
+          name: string
+          player_id: string
+          reviews: NonNullable<Json>
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          app_id: number
+          created_at?: string
+          finished_at?: string | null
+          guess_count?: number
+          guesses?: NonNullable<Json>
+          id?: string
+          name: string
+          player_id: string
+          reviews: NonNullable<Json>
+          status?: string
+        }
+        Update: {
+          app_id?: number
+          created_at?: string
+          finished_at?: string | null
+          guess_count?: number
+          guesses?: NonNullable<Json>
+          id?: string
+          name?: string
+          player_id?: string
+          reviews?: NonNullable<Json>
+          status?: string
+        }
+        Relationships: []
+      }
       games: {
         Row: {
           active: boolean
           app_id: number
           created_at: string
           name: string
+          reviews: Json | null
+          reviews_fetched_at: string | null
           tier: string
         }
         ComputedFields: never
@@ -56,6 +98,8 @@ export type Database = {
           app_id: number
           created_at?: string
           name: string
+          reviews?: Json | null
+          reviews_fetched_at?: string | null
           tier?: string
         }
         Update: {
@@ -63,6 +107,8 @@ export type Database = {
           app_id?: number
           created_at?: string
           name?: string
+          reviews?: Json | null
+          reviews_fetched_at?: string | null
           tier?: string
         }
         Relationships: []
@@ -102,6 +148,10 @@ export type Database = {
         Row: {
           current_streak: number
           distribution: NonNullable<Json>
+          endless_max_streak: number
+          endless_played: number
+          endless_streak: number
+          endless_won: number
           last_played_date: string | null
           max_streak: number
           played: number
@@ -113,6 +163,10 @@ export type Database = {
         Insert: {
           current_streak?: number
           distribution?: NonNullable<Json>
+          endless_max_streak?: number
+          endless_played?: number
+          endless_streak?: number
+          endless_won?: number
           last_played_date?: string | null
           max_streak?: number
           played?: number
@@ -123,6 +177,10 @@ export type Database = {
         Update: {
           current_streak?: number
           distribution?: NonNullable<Json>
+          endless_max_streak?: number
+          endless_played?: number
+          endless_streak?: number
+          endless_won?: number
           last_played_date?: string | null
           max_streak?: number
           played?: number

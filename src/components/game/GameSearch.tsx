@@ -58,7 +58,8 @@ export function GameSearch({
   });
   const results = enabled ? (query.data?.results ?? []) : [];
   const steamError = query.isError ? "steam_unavailable" : enabled ? (query.data?.error ?? null) : null;
-  const waiting = enabled && (query.isFetching || term !== text.trim());
+  const typed = text.trim();
+  const waiting = !selected && typed.length >= 2 && (term !== typed || query.isFetching);
 
   useEffect(() => setActive(0), [term]);
 

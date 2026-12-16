@@ -28,3 +28,13 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- The day's answer never reaches a browser before that player finishes: game tables (`games`, `daily_games`, `player_games`, `player_stats`) have no browser grants, and only `src/lib/*.server.ts` reads them with the admin client. Why: any browser-readable row would leak the answer.
+- Guesses are judged on the server (`recordGuess`), and the state sent to the client holds only unlocked reviews. Why: client-side checks would expose the answer.
+- All Steam requests go through `src/lib/steam.server.ts`; the browser never calls Steam. Reviews try `/appreviews/<id>` first and fall back to `/ajaxappreviews/<id>`. Why: the first path was redirecting to the store home page when this was built.
+- A day's reviews are stored once in `daily_games.reviews` (title already redacted) and reused. Why: every player sees the same clues and Steam is not hit per player.
+- Game rules (UTC date, deterministic pick, streaks, share text, review selection) are pure functions in `src/lib/daily.ts` and `src/lib/reviews.ts`, covered by `src/test/daily.test.ts`. Why: they must stay testable without Steam or the database.
+- Players are identified by a random id kept in the browser and passed to server functions; only the admin area uses sign-in. Why: the owner chose play without accounts.
+- Admin server functions check `has_role` with the caller's client before loading `admin.server.ts`. Why: a route guard does not protect the function.

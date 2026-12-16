@@ -151,12 +151,12 @@ function DayRow({ day, isToday, onChoose }: { day: AdminDay; isToday: boolean; o
           {isToday && <span className="ml-2 font-semibold text-primary">Live today</span>}
         </p>
         {day.game ? (
-          <p className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <span className="truncate font-medium text-accent-foreground">{revealed ? day.game.name : "Hidden — today's answer"}</span>
             <Badge variant={day.game.source === "admin" ? "default" : "secondary"} className="shrink-0">
               {day.game.source === "admin" ? "Chosen" : "Automatic"}
             </Badge>
-          </p>
+          </div>
         ) : (
           <p className="truncate text-sm text-muted-foreground">
             {isToday ? "Picked when the first player arrives" : "Automatic pick from the pool on the day"}

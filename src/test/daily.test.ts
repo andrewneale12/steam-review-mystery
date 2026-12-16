@@ -9,6 +9,8 @@ import {
   dayNumber,
   endlessCandidates,
   isCorrectGuess,
+  isSameSeries,
+  judgeGuess,
   msUntilNextUtcDay,
   pickDailyGame,
   revealedReviewCount,
@@ -71,6 +73,28 @@ describe("guessing", () => {
   });
 });
 
+describe("same-series guesses", () => {
+  it("marks a wrong guess from the answer's series, and only those", () => {
+    expect(isSameSeries("Portal", "Portal 2")).toBe(true);
+    expect(isSameSeries("Fallout: New Vegas", "Fallout 4")).toBe(true);
+    expect(isSameSeries("Half-Life: Alyx", "Half-Life 2")).toBe(true);
+    expect(isSameSeries("The Elder Scrolls IV: Oblivion Game of the Year Edition", "The Elder Scrolls V: Skyrim Special Edition")).toBe(true);
+    expect(isSameSeries("DARK SOULS™ II", "DARK SOULS™ III")).toBe(true);
+    expect(isSameSeries("Resident Evil Village", "Resident Evil 4")).toBe(true);
+    expect(isSameSeries("Left 4 Dead", "Left 4 Dead 2")).toBe(true);
+    expect(isSameSeries("Portal Knights", "Portal 2")).toBe(false);
+    expect(isSameSeries("Stray Gods: The Roleplaying Musical", "Stray")).toBe(false);
+    expect(isSameSeries("Terraria", "Portal 2")).toBe(false);
+  });
+
+  it("stores a guess as correct, same series, or plain wrong", () => {
+    const answer = { appId: 620, name: "Portal 2" };
+    expect(judgeGuess({ appId: 620, name: "Portal 2" }, answer)).toMatchObject({ correct: true, sameSeries: false });
+    expect(judgeGuess({ appId: 400, name: "Portal" }, answer)).toMatchObject({ correct: false, sameSeries: true });
+    expect(judgeGuess({ appId: 105600, name: "Terraria" }, answer)).toMatchObject({ correct: false, sameSeries: false });
+  });
+});
+
 describe("player statistics", () => {
   it("tracks played, won, win percentage and streaks across days", () => {
     let s = applyResult(EMPTY_STATS, "2026-12-16", true, 2);
@@ -119,6 +143,8 @@ describe("sharing", () => {
       url: "https://example.com",
     });
     expect(text).toBe("SteamGuess #12 3/6\n🟥⬛🟩⬜⬜⬜\n🔥 4 day streak\nhttps://example.com");
+    const series: Guess = { appId: 3, name: "Sequel", correct: false, skipped: false, sameSeries: true };
+    expect(buildShareText({ dayNumber: 1, guesses: [series, right], status: "won", streak: 1, url: "u" })).toContain("🟨🟩⬜");
     expect(text).not.toContain("Right");
   });
 

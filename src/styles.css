@@ -75,6 +75,8 @@
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-negative: var(--negative);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --font-display: "Rajdhani", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
 }
@@ -104,6 +106,8 @@
   --success: oklch(0.82 0.19 128);
   --success-foreground: oklch(0.2 0.05 135);
   --negative: oklch(0.66 0.16 35);
+  --warning: oklch(0.85 0.16 90);
+  --warning-foreground: oklch(0.24 0.05 85);
   --border: oklch(0.42 0.05 245 / 45%);
   --input: oklch(0.42 0.05 245 / 60%);
   --ring: oklch(0.77 0.11 235);

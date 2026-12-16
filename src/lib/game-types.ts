@@ -24,6 +24,8 @@ export type Guess = {
   name: string;
   correct: boolean;
   skipped: boolean;
+  /** A wrong guess from the same series as the answer (shown yellow). Absent on older guesses. */
+  sameSeries?: boolean;
 };
 
 export type GameStatus = "playing" | "won" | "lost";

@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
-import { applyEndlessResult, endlessCandidates, isCorrectGuess, revealedReviewCount, statusAfterGuess, utcDateString } from "./daily";
+import { applyEndlessResult, endlessCandidates, judgeGuess, revealedReviewCount, statusAfterGuess, utcDateString } from "./daily";
 import {
   MAX_GUESSES,
   MIN_REVIEWS,
@@ -276,10 +276,9 @@ export async function recordEndlessGuess(input: {
   return guarded(async () => {
     let round = current;
     if (round.status === "playing") {
-      const correct = !input.skip && isCorrectGuess(input, { appId: round.app_id, name: round.name });
       const guess: Guess = input.skip
         ? { appId: null, name: "Skipped", correct: false, skipped: true }
-        : { appId: input.appId, name: input.name, correct, skipped: false };
+        : judgeGuess(input, { appId: round.app_id, name: round.name });
       const guesses = [...round.guesses, guess];
       const status = statusAfterGuess(guesses);
       // Only applies when no other request recorded a guess in the meantime.

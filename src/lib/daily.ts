@@ -74,6 +74,57 @@ export function isCorrectGuess(
   return a.length > 0 && a === normalizeName(answer.name);
 }
 
+const EDITION_WORDS =
+  /\s+(?:(?:special|definitive|enhanced|complete|legendary|anniversary|legacy|ultimate|deluxe|gold|game of the year|goty|pc)\s+edition|goty|remastered|remake|ultra deluxe|director'?s cut|hd|classic|legacy)$/;
+
+/** The series part of a title: no subtitle, edition wording or sequel number ("Portal 2" -> "portal"). */
+export function seriesKey(name: string): string {
+  let key = name
+    .toLowerCase()
+    .replace(/[®™©]/g, "")
+    .replace(/’/g, "'")
+    .split(/:|\s[-–—]\s/)[0]!
+    .trim();
+  for (let previous = ""; previous !== key; ) {
+    previous = key;
+    key = key.replace(EDITION_WORDS, "").replace(/\s+(?:\d+|[ivx]{1,4})$/, "").trim();
+  }
+  return key
+    .replace(/^the\s+/, "")
+    .replace(/'/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * Whether two different games belong to the same series, judged from their titles: the same
+ * series part ("Fallout 4" and "Fallout: New Vegas"), or one title beginning with the other's
+ * series part when that part is at least two words ("Resident Evil 4" and "Resident Evil Village").
+ */
+export function isSameSeries(guessName: string, answerName: string): boolean {
+  const guess = seriesKey(guessName);
+  const answer = seriesKey(answerName);
+  if (guess.length < 3 || answer.length < 3) return false;
+  if (guess === answer) return true;
+  const begins = (title: string, key: string) => key.includes(" ") && title.startsWith(`${key} `);
+  return begins(guess, answer) || begins(answer, guess);
+}
+
+/** A player's guess as it is stored: right, wrong, or wrong but in the answer's series. */
+export function judgeGuess(
+  guess: { appId: number | null; name: string },
+  answer: { appId: number; name: string },
+): Guess {
+  const correct = isCorrectGuess(guess, answer);
+  return {
+    appId: guess.appId,
+    name: guess.name,
+    correct,
+    skipped: false,
+    sameSeries: !correct && isSameSeries(guess.name, answer.name),
+  };
+}
+
 export function statusAfterGuess(guesses: readonly Guess[]): GameStatus {
   if (guesses.some((g) => g.correct)) return "won";
   return guesses.length >= MAX_GUESSES ? "lost" : "playing";
@@ -169,6 +220,7 @@ export function buildShareText(input: {
     const g = input.guesses[i];
     if (!g) return "⬜";
     if (g.correct) return "🟩";
+    if (g.sameSeries) return "🟨";
     return g.skipped ? "⬛" : "🟥";
   }).join("");
   const lines = [`SteamGuess #${input.dayNumber} ${score}/${MAX_GUESSES}`, squares];
@@ -184,6 +236,7 @@ export function buildChallengeShareText(input: { guesses: readonly Guess[]; stat
     const g = input.guesses[i];
     if (!g) return "⬜";
     if (g.correct) return "🟩";
+    if (g.sameSeries) return "🟨";
     return g.skipped ? "⬛" : "🟥";
   }).join("");
   return [`SteamGuess Endless ${score}/${MAX_GUESSES}`, squares, "Can you guess the same game?", input.url].join("\n");

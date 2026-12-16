@@ -75,7 +75,7 @@ function GuessPips({ guesses, max }: { guesses: readonly Guess[]; max: number })
             className={cn(
               "h-2 flex-1 rounded-full bg-surface",
               g?.correct && "bg-success",
-              g && !g.correct && (g.skipped ? "bg-muted-foreground/60" : "bg-negative"),
+              g && !g.correct && (g.skipped ? "bg-muted-foreground/60" : g.sameSeries ? "bg-warning" : "bg-negative"),
             )}
           />
         );
@@ -92,19 +92,30 @@ function GuessHistory({ guesses }: { guesses: readonly Guess[] }) {
         <li
           key={i}
           className={cn(
-            "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 rounded-md border px-3 py-2 text-sm",
-            g.correct ? "border-success/50 bg-success/10 text-foreground" : "bg-background/40 text-muted-foreground",
+            "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-md border px-3 py-2 text-sm",
+            g.correct
+              ? "border-success/50 bg-success/10 text-foreground"
+              : g.sameSeries
+                ? "border-warning/50 bg-warning/10 text-foreground"
+                : "bg-background/40 text-muted-foreground",
           )}
         >
           <span
             className={cn(
               "flex size-5 shrink-0 items-center justify-center rounded-full",
-              g.correct ? "bg-success text-success-foreground" : g.skipped ? "bg-muted-foreground/30" : "bg-negative/25 text-negative",
+              g.correct
+                ? "bg-success text-success-foreground"
+                : g.skipped
+                  ? "bg-muted-foreground/30"
+                  : g.sameSeries
+                    ? "bg-warning text-warning-foreground"
+                    : "bg-negative/25 text-negative",
             )}
           >
             {g.correct ? <Check className="size-3.5" /> : g.skipped ? <SkipForward className="size-3" /> : <X className="size-3.5" />}
           </span>
           <span className={cn("truncate", g.skipped && "italic")}>{g.name}</span>
+          {g.sameSeries && <span className="shrink-0 text-xs font-medium text-warning">Same series</span>}
         </li>
       ))}
     </ol>
@@ -116,6 +127,7 @@ function HowToPlay({ open, onOpenChange }: { open: boolean; onOpenChange: (open:
     "Read a real Steam review of today's mystery game.",
     "Search for any game on Steam and lock in your guess.",
     "Every wrong guess or skip unlocks another review. You get six guesses.",
+    "A wrong guess turns yellow when it's from the same series as the answer.",
     "The game's title is hidden inside reviews as █████.",
     "A new daily game arrives for everyone at midnight UTC. Win on consecutive days to build a streak.",
     "Want more? Endless mode gives you a new game whenever you finish one, with its own win streak.",

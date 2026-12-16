@@ -5,7 +5,7 @@ import {
   addDays,
   applyResult,
   dayNumber,
-  isCorrectGuess,
+  judgeGuess,
   pickDailyGame,
   revealedReviewCount,
   statusAfterGuess,
@@ -206,10 +206,9 @@ export async function recordGuess(input: {
 
     let progress = await readProgress(input.playerId, today);
     if (progress.status === "playing") {
-      const correct = !input.skip && isCorrectGuess(input, { appId: daily.app_id, name: daily.name });
       const guess: Guess = input.skip
         ? { appId: null, name: "Skipped", correct: false, skipped: true }
-        : { appId: input.appId, name: input.name, correct, skipped: false };
+        : judgeGuess(input, { appId: daily.app_id, name: daily.name });
       const guesses = [...progress.guesses, guess];
       const status = statusAfterGuess(guesses);
       // Only applies when no other request recorded a guess in the meantime.

@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { loadEndlessState, nextEndlessRound, recordEndlessGuess } from "./endless.server";
+import { loadChallengeState, loadEndlessState, nextEndlessRound, recordEndlessGuess } from "./endless.server";
 import type { SearchResponse } from "./game-types";
 import { loadDailyState, recordGuess } from "./game.server";
 import { SteamError, searchSteam } from "./steam.server";
@@ -29,6 +29,10 @@ export const submitGuess = createServerFn({ method: "POST" })
 export const getEndlessState = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ playerId }).parse(d))
   .handler(async ({ data }) => loadEndlessState(data.playerId));
+
+export const getChallengeState = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ playerId, roundId: z.string().uuid() }).parse(d))
+  .handler(async ({ data }) => loadChallengeState(data.playerId, data.roundId));
 
 export const startEndlessRound = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ playerId }).parse(d))

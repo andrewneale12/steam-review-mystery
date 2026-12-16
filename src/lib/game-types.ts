@@ -72,10 +72,12 @@ export type EndlessState = {
   totalReviews: number;
   /** Null until the player has finished this round. */
   answer: Answer | null;
+  /** On a round opened from a share link: how the person who shared it did. */
+  challenger: { won: boolean; guesses: number } | null;
   stats: EndlessStats;
 };
 
-export type GameError = "steam_rate_limited" | "steam_unavailable" | "day_changed" | "round_changed" | "no_games";
+export type GameError = "steam_rate_limited" | "steam_unavailable" | "day_changed" | "round_changed" | "challenge_not_found" | "challenge_unavailable" | "no_games";
 
 export type StateResult = { ok: true; state: DailyState } | { ok: false; error: GameError };
 

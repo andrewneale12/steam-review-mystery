@@ -45,6 +45,7 @@ export type Database = {
       endless_rounds: {
         Row: {
           app_id: number
+          challenge_id: string | null
           created_at: string
           finished_at: string | null
           guess_count: number
@@ -58,6 +59,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           app_id: number
+          challenge_id?: string | null
           created_at?: string
           finished_at?: string | null
           guess_count?: number
@@ -70,6 +72,7 @@ export type Database = {
         }
         Update: {
           app_id?: number
+          challenge_id?: string | null
           created_at?: string
           finished_at?: string | null
           guess_count?: number

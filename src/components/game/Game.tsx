@@ -24,8 +24,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { usePlayerId } from "@/hooks/use-player-id";
-import { activeStreak, buildShareText, formatCountdown, msUntilNextUtcDay, utcDateString } from "@/lib/daily";
-import { getDailyState, getEndlessState, startEndlessRound, submitEndlessGuess, submitGuess } from "@/lib/game.functions";
+import { activeStreak, buildChallengeShareText, buildShareText, formatCountdown, msUntilNextUtcDay, utcDateString } from "@/lib/daily";
+import { getChallengeState, getDailyState, getEndlessState, startEndlessRound, submitEndlessGuess, submitGuess } from "@/lib/game.functions";
 import type { DailyState, EndlessResult, GameError, Guess, SearchResult, StateResult } from "@/lib/game-types";
 import { cn } from "@/lib/utils";
 import { GameSearch } from "./GameSearch";
@@ -43,6 +43,14 @@ const ERROR_TEXT: Record<GameError, { title: string; body: string }> = {
     body: "Steam didn't answer, so the reviews couldn't be loaded. Try again in a moment.",
   },
   round_changed: { title: "This round has moved on", body: "Loading your current game…" },
+  challenge_not_found: {
+    title: "This link doesn't lead to a game",
+    body: "The shared game couldn't be found. Ask for the link again, or start your own endless run.",
+  },
+  challenge_unavailable: {
+    title: "This shared game is on hold",
+    body: "Its game is part of the daily challenge right now, so it can't be played from a link until that day has passed.",
+  },
   day_changed: { title: "A new day has started", body: "Loading the new mystery game…" },
   no_games: { title: "No game today", body: "There are no games in the pool yet. Check back soon." },
 };
@@ -235,11 +243,13 @@ function ModeSwitch({ mode }: { mode: "daily" | "endless" }) {
   );
 }
 
-export function Game({ mode }: { mode: "daily" | "endless" }) {
+/** `challengeId` is the round id from a share link: the visitor plays that same game. */
+export function Game({ mode, challengeId }: { mode: "daily" | "endless"; challengeId?: string }) {
   const playerId = usePlayerId();
   const queryClient = useQueryClient();
   const loadDaily = useServerFn(getDailyState);
   const loadEndless = useServerFn(getEndlessState);
+  const loadChallenge = useServerFn(getChallengeState);
   const sendGuess = useServerFn(submitGuess);
   const sendEndlessGuess = useServerFn(submitEndlessGuess);
   const startRound = useServerFn(startEndlessRound);
@@ -249,7 +259,7 @@ export function Game({ mode }: { mode: "daily" | "endless" }) {
   const [showHelp, setShowHelp] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const dailyKey = useMemo(() => ["daily-state", playerId], [playerId]);
-  const endlessKey = useMemo(() => ["endless-state", playerId], [playerId]);
+  const endlessKey = useMemo(() => ["endless-state", playerId, challengeId ?? "run"], [playerId, challengeId]);
   const queryKey = mode === "daily" ? dailyKey : endlessKey;
 
   const dailyQuery = useQuery({
@@ -261,7 +271,10 @@ export function Game({ mode }: { mode: "daily" | "endless" }) {
   });
   const endlessQuery = useQuery({
     queryKey: endlessKey,
-    queryFn: () => loadEndless({ data: { playerId: playerId ?? "" } }),
+    queryFn: () =>
+      challengeId
+        ? loadChallenge({ data: { playerId: playerId ?? "", roundId: challengeId } })
+        : loadEndless({ data: { playerId: playerId ?? "" } }),
     enabled: playerId !== null && mode === "endless",
     staleTime: 30_000,
     retry: 1,
@@ -307,7 +320,9 @@ export function Game({ mode }: { mode: "daily" | "endless" }) {
     },
     onSuccess: (res) => {
       if (res.ok) {
-        queryClient.setQueryData(queryKey, res);
+        // A guess result doesn't repeat how the sharer did; keep what the link told us.
+        const next = endless && "roundId" in res.state ? { ...res, state: { ...res.state, challenger: endless.challenger } } : res;
+        queryClient.setQueryData(queryKey, next);
         resetSearch();
       } else if (res.error === "day_changed" || res.error === "round_changed") {
         toast.info(res.error === "day_changed" ? "A new day has started — loading the new game." : "Loading your current game.");
@@ -340,21 +355,29 @@ export function Game({ mode }: { mode: "daily" | "endless" }) {
   }, [state]);
 
   async function share() {
-    if (!daily) return;
-    const text = buildShareText({
-      dayNumber: daily.dayNumber,
-      guesses: daily.guesses,
-      status: daily.status,
-      streak: activeStreak(daily.stats, daily.date),
-      url: window.location.origin,
-    });
+    if (!state) return;
+    const text = daily
+      ? buildShareText({
+          dayNumber: daily.dayNumber,
+          guesses: daily.guesses,
+          status: daily.status,
+          streak: activeStreak(daily.stats, daily.date),
+          url: window.location.origin,
+        })
+      : buildChallengeShareText({
+          guesses: state.guesses,
+          status: state.status,
+          url: `${window.location.origin}/challenge/${endless?.roundId ?? ""}`,
+        });
     try {
       if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
         await navigator.share({ text });
         return;
       }
       await navigator.clipboard.writeText(text);
-      toast.success("Result copied", { description: "Paste it anywhere to share." });
+      toast.success(daily ? "Result copied" : "Result and link copied", {
+        description: daily ? "Paste it anywhere to share." : "Whoever opens the link plays this same game.",
+      });
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       toast.error("Couldn't copy the result", { description: text });
@@ -400,7 +423,9 @@ export function Game({ mode }: { mode: "daily" | "endless" }) {
         <p className="mt-3 max-w-md text-center text-sm text-muted-foreground sm:text-base">
           {mode === "daily"
             ? "Name today's mystery Steam game from real player reviews."
-            : "Keep guessing: a new mystery Steam game as soon as you finish one."}
+            : challengeId
+              ? "Someone sent you this one: the same game and the same reviews they played."
+              : "Keep guessing: a new mystery Steam game as soon as you finish one."}
         </p>
         <ModeSwitch mode={mode} />
         <div className="mt-4 inline-flex items-center gap-3 rounded-full border bg-card/70 px-4 py-2">
@@ -415,9 +440,17 @@ export function Game({ mode }: { mode: "daily" | "endless" }) {
           ) : (
             <>
               <InfinityIcon className="size-4 text-primary" aria-hidden="true" />
-              <span className="text-sm text-muted-foreground">Endless mode</span>
+              <span className="text-sm text-muted-foreground">{challengeId ? "Shared game" : "Endless mode"}</span>
               <span className="font-display text-lg font-bold tracking-wider text-accent-foreground">
-                {endless ? `Game ${endless.roundNumber}` : "Game –"}
+                {challengeId
+                  ? endless?.challenger
+                    ? endless.challenger.won
+                      ? `Beat ${endless.challenger.guesses}/${endless.maxGuesses}`
+                      : "They missed it"
+                    : "Challenge"
+                  : endless
+                    ? `Game ${endless.roundNumber}`
+                    : "Game –"}
               </span>
             </>
           )}
@@ -433,9 +466,17 @@ export function Game({ mode }: { mode: "daily" | "endless" }) {
             <p className="mt-2 text-sm text-muted-foreground">
               {error === "unknown" ? "The game couldn't be loaded. Check your connection and try again." : ERROR_TEXT[error].body}
             </p>
-            <Button className="mt-4" onClick={() => void query.refetch()} disabled={query.isFetching}>
-              {query.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />} Try again
-            </Button>
+            {error === "challenge_not_found" || error === "challenge_unavailable" ? (
+              <Button className="mt-4" asChild>
+                <Link to="/endless">
+                  <InfinityIcon /> Play Endless
+                </Link>
+              </Button>
+            ) : (
+              <Button className="mt-4" onClick={() => void query.refetch()} disabled={query.isFetching}>
+                {query.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />} Try again
+              </Button>
+            )}
           </div>
         ) : !state ? (
           <LoadingGame />
@@ -513,13 +554,40 @@ export function Game({ mode }: { mode: "daily" | "endless" }) {
                       lostTitle="Out of guesses"
                       actions={
                         <>
-                          <Button onClick={() => nextRound.mutate()} disabled={nextRound.isPending} className={PRIMARY_BUTTON}>
-                            {nextRound.isPending ? <Loader2 className="animate-spin" /> : <ArrowRight />} Next game
+                          {challengeId ? (
+                            <Button asChild className={PRIMARY_BUTTON}>
+                              <Link to="/endless">
+                                <InfinityIcon /> Play Endless
+                              </Link>
+                            </Button>
+                          ) : (
+                            <Button onClick={() => nextRound.mutate()} disabled={nextRound.isPending} className={PRIMARY_BUTTON}>
+                              {nextRound.isPending ? <Loader2 className="animate-spin" /> : <ArrowRight />} Next game
+                            </Button>
+                          )}
+                          <Button
+                            variant="secondary"
+                            onClick={() => void share()}
+                            className="font-display text-base font-semibold tracking-wide"
+                          >
+                            <Share2 /> Share game
                           </Button>
-                          {statsButton}
                         </>
                       }
-                      footer={null}
+                      footer={
+                        <>
+                          {endless?.challenger && (
+                            <p className="rounded-md bg-surface/60 px-3 py-2.5 text-sm text-muted-foreground">
+                              {endless.challenger.won
+                                ? `The person who sent this solved it in ${endless.challenger.guesses} ${endless.challenger.guesses === 1 ? "guess" : "guesses"}.`
+                                : "The person who sent this didn't get it."}
+                            </p>
+                          )}
+                          <p className="text-xs text-muted-foreground">
+                            Sharing copies your result and a link. Anyone who opens it plays this same game.
+                          </p>
+                        </>
+                      }
                     />
                   )}
                   <section aria-label="Your guesses" className="space-y-3 rounded-lg border bg-card p-4 shadow-panel">

@@ -24,6 +24,8 @@ const RECENT_ROUNDS = 80;
 
 type Round = {
   id: string;
+  playerId: string;
+  challengeId: string | null;
   app_id: number;
   name: string;
   reviews: Review[];
@@ -32,19 +34,26 @@ type Round = {
   status: GameStatus;
 };
 
-async function latestRound(playerId: string): Promise<Round | null> {
-  const { data, error } = await supabaseAdmin
-    .from("endless_rounds")
-    .select("id, app_id, name, reviews, guesses, guess_count, status")
-    .eq("player_id", playerId)
-    .order("created_at", { ascending: false })
-    .order("id")
-    .limit(1)
-    .maybeSingle();
-  fail("read endless round", error);
+const ROUND_COLUMNS = "id, player_id, challenge_id, app_id, name, reviews, guesses, guess_count, status";
+
+type RoundRow = {
+  id: string;
+  player_id: string;
+  challenge_id: string | null;
+  app_id: number;
+  name: string;
+  reviews: Json;
+  guesses: Json;
+  guess_count: number;
+  status: string;
+};
+
+function toRound(data: RoundRow | null): Round | null {
   if (!data) return null;
   return {
     id: data.id,
+    playerId: data.player_id,
+    challengeId: data.challenge_id,
     app_id: data.app_id,
     name: data.name,
     reviews: data.reviews as unknown as Review[],
@@ -52,6 +61,38 @@ async function latestRound(playerId: string): Promise<Round | null> {
     guessCount: data.guess_count,
     status: data.status as GameStatus,
   };
+}
+
+/** The player's own endless run: their newest round that didn't come from a share link. */
+async function latestRound(playerId: string): Promise<Round | null> {
+  const { data, error } = await supabaseAdmin
+    .from("endless_rounds")
+    .select(ROUND_COLUMNS)
+    .eq("player_id", playerId)
+    .is("challenge_id", null)
+    .order("created_at", { ascending: false })
+    .order("id")
+    .limit(1)
+    .maybeSingle();
+  fail("read endless round", error);
+  return toRound(data);
+}
+
+async function roundById(id: string): Promise<Round | null> {
+  const { data, error } = await supabaseAdmin.from("endless_rounds").select(ROUND_COLUMNS).eq("id", id).maybeSingle();
+  fail("read endless round", error);
+  return toRound(data);
+}
+
+async function isUpcomingDailyGame(appId: number): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
+    .from("daily_games")
+    .select("game_date")
+    .eq("app_id", appId)
+    .gte("game_date", utcDateString())
+    .limit(1);
+  fail("read daily games", error);
+  return (data ?? []).length > 0;
 }
 
 async function readStats(playerId: string): Promise<EndlessStats> {
@@ -118,12 +159,12 @@ async function createRound(playerId: string): Promise<Round> {
       .select("id")
       .single();
     fail("start endless round", error);
-    return { id: data?.id ?? "", app_id: game.app_id, name: game.name, reviews, guesses: [], guessCount: 0, status: "playing" };
+    return { id: data?.id ?? "", playerId, challengeId: null, app_id: game.app_id, name: game.name, reviews, guesses: [], guessCount: 0, status: "playing" };
   }
   throw new SteamError("unavailable");
 }
 
-function buildState(round: Round, stats: EndlessStats): EndlessState {
+function buildState(round: Round, stats: EndlessStats, challenger: EndlessState["challenger"] = null): EndlessState {
   const finished = round.status !== "playing";
   const visible = revealedReviewCount(round.guesses.length, round.status, round.reviews.length);
   return {
@@ -137,14 +178,18 @@ function buildState(round: Round, stats: EndlessStats): EndlessState {
     answer: finished
       ? { appId: round.app_id, name: round.name, image: headerImage(round.app_id), storeUrl: storeUrl(round.app_id) }
       : null,
+    challenger,
     stats,
   };
 }
+
+class ChallengePaused extends Error {}
 
 async function guarded(run: () => Promise<EndlessState>): Promise<EndlessResult> {
   try {
     return { ok: true, state: await run() };
   } catch (error) {
+    if (error instanceof ChallengePaused) return { ok: false, error: "challenge_unavailable" };
     const known = toError(error);
     if (known) return { ok: false, error: known };
     throw error;
@@ -168,6 +213,52 @@ export function nextEndlessRound(playerId: string): Promise<EndlessResult> {
   });
 }
 
+/**
+ * Opens a shared round: the visitor gets their own copy of the same game and reviews (one per
+ * shared game), and the sharer sees their own round. The link carries only a round id.
+ */
+export async function loadChallengeState(playerId: string, roundId: string): Promise<EndlessResult> {
+  const shared = await roundById(roundId);
+  if (!shared) return { ok: false, error: "challenge_not_found" };
+  return guarded(async () => {
+    const rootId = shared.challengeId ?? shared.id;
+    const { data: existing, error } = await supabaseAdmin
+      .from("endless_rounds")
+      .select(ROUND_COLUMNS)
+      .eq("player_id", playerId)
+      .or(`id.eq.${rootId},challenge_id.eq.${rootId}`)
+      .order("created_at")
+      .limit(1)
+      .maybeSingle();
+    fail("read challenge round", error);
+    let mine = toRound(existing);
+    // While the game is today's or an upcoming daily game, an unfinished challenge stays closed:
+    // finishing it would give away the daily answer.
+    if ((!mine || mine.status === "playing") && (await isUpcomingDailyGame(shared.app_id))) throw new ChallengePaused();
+    if (!mine) {
+      const { data: created, error: createError } = await supabaseAdmin
+        .from("endless_rounds")
+        .insert({
+          player_id: playerId,
+          challenge_id: rootId,
+          app_id: shared.app_id,
+          name: shared.name,
+          reviews: shared.reviews as unknown as Json[],
+        })
+        .select(ROUND_COLUMNS)
+        .single();
+      fail("start challenge round", createError);
+      mine = toRound(created);
+    }
+    if (!mine) throw new Error("challenge round missing");
+    const challenger =
+      shared.playerId !== playerId && shared.status !== "playing"
+        ? { won: shared.status === "won", guesses: shared.guesses.length }
+        : null;
+    return buildState(mine, await readStats(playerId), challenger);
+  });
+}
+
 export async function recordEndlessGuess(input: {
   playerId: string;
   roundId: string;
@@ -175,8 +266,13 @@ export async function recordEndlessGuess(input: {
   name: string;
   skip: boolean;
 }): Promise<EndlessResult> {
-  const current = await latestRound(input.playerId);
-  if (!current || current.id !== input.roundId) return { ok: false, error: "round_changed" };
+  const current = await roundById(input.roundId);
+  if (!current || current.playerId !== input.playerId) return { ok: false, error: "round_changed" };
+  // A shared round whose game has since entered the daily rotation is paused, so finishing it
+  // can't give away the daily answer.
+  if (current.status === "playing" && current.challengeId !== null && (await isUpcomingDailyGame(current.app_id))) {
+    return { ok: false, error: "challenge_unavailable" };
+  }
   return guarded(async () => {
     let round = current;
     if (round.status === "playing") {
@@ -216,7 +312,7 @@ export async function recordEndlessGuess(input: {
           fail("save endless stats", statsError);
         }
       } else {
-        round = (await latestRound(input.playerId)) ?? round;
+        round = (await roundById(round.id)) ?? round;
       }
     }
     return buildState(round, await readStats(input.playerId));

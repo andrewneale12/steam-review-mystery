@@ -4,6 +4,7 @@ import {
   activeStreak,
   applyEndlessResult,
   applyResult,
+  buildChallengeShareText,
   buildShareText,
   dayNumber,
   endlessCandidates,
@@ -118,6 +119,14 @@ describe("sharing", () => {
       url: "https://example.com",
     });
     expect(text).toBe("SteamGuess #12 3/6\n🟥⬛🟩⬜⬜⬜\n🔥 4 day streak\nhttps://example.com");
+    expect(text).not.toContain("Right");
+  });
+
+  it("shares an endless round as a link to the same game, without naming it", () => {
+    const text = buildChallengeShareText({ guesses: [wrong, right], status: "won", url: "https://example.com/challenge/abc" });
+    expect(text).toBe(
+      "SteamGuess Endless 2/6\n🟥🟩⬜⬜⬜⬜\nCan you guess the same game?\nhttps://example.com/challenge/abc",
+    );
     expect(text).not.toContain("Right");
   });
 });

@@ -177,6 +177,18 @@ export function buildShareText(input: {
   return lines.join("\n");
 }
 
+/** Share text for an endless round: the score and a link that opens the same game, never its name. */
+export function buildChallengeShareText(input: { guesses: readonly Guess[]; status: GameStatus; url: string }): string {
+  const score = input.status === "won" ? String(input.guesses.length) : "X";
+  const squares = Array.from({ length: MAX_GUESSES }, (_, i) => {
+    const g = input.guesses[i];
+    if (!g) return "⬜";
+    if (g.correct) return "🟩";
+    return g.skipped ? "⬛" : "🟥";
+  }).join("");
+  return [`SteamGuess Endless ${score}/${MAX_GUESSES}`, squares, "Can you guess the same game?", input.url].join("\n");
+}
+
 export function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(total / 3600);

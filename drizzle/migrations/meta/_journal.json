@@ -15,6 +15,13 @@
       "when": 1797444776120,
       "tag": "0001_add_endless_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797445133521,
+      "tag": "0002_add_endless_challenges",
+      "breakpoints": true
     }
   ]
 }

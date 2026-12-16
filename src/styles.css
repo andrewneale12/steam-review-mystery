@@ -70,78 +70,63 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-primary-glow: var(--primary-glow);
+  --color-surface: var(--surface);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-negative: var(--negative);
+  --font-display: "Rajdhani", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
 }
 
+/* SteamGuess is dark-only: a deep navy storefront with blue accents. */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
-}
-
-.dark {
   color-scheme: dark;
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.208 0.042 265.755);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.279 0.041 260.031);
-  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.551 0.027 264.364);
+  --radius: 0.5rem;
+  --background: oklch(0.17 0.03 252);
+  --foreground: oklch(0.88 0.025 235);
+  --card: oklch(0.225 0.036 250);
+  --card-foreground: oklch(0.88 0.025 235);
+  --surface: oklch(0.27 0.042 248);
+  --popover: oklch(0.215 0.038 250);
+  --popover-foreground: oklch(0.9 0.02 235);
+  --primary: oklch(0.77 0.11 235);
+  --primary-glow: oklch(0.63 0.17 255);
+  --primary-foreground: oklch(0.16 0.04 252);
+  --secondary: oklch(0.29 0.045 248);
+  --secondary-foreground: oklch(0.92 0.02 235);
+  --muted: oklch(0.26 0.035 250);
+  --muted-foreground: oklch(0.69 0.03 240);
+  --accent: oklch(0.33 0.07 245);
+  --accent-foreground: oklch(0.97 0.01 235);
+  --destructive: oklch(0.62 0.2 25);
+  --destructive-foreground: oklch(0.98 0.005 240);
+  --success: oklch(0.82 0.19 128);
+  --success-foreground: oklch(0.2 0.05 135);
+  --negative: oklch(0.66 0.16 35);
+  --border: oklch(0.42 0.05 245 / 45%);
+  --input: oklch(0.42 0.05 245 / 60%);
+  --ring: oklch(0.77 0.11 235);
+  --chart-1: oklch(0.77 0.11 235);
+  --chart-2: oklch(0.82 0.19 128);
+  --chart-3: oklch(0.66 0.16 35);
+  --chart-4: oklch(0.63 0.17 255);
+  --chart-5: oklch(0.69 0.03 240);
+  --sidebar: oklch(0.2 0.035 250);
+  --sidebar-foreground: oklch(0.88 0.025 235);
+  --sidebar-primary: oklch(0.77 0.11 235);
+  --sidebar-primary-foreground: oklch(0.16 0.04 252);
+  --sidebar-accent: oklch(0.29 0.045 248);
+  --sidebar-accent-foreground: oklch(0.92 0.02 235);
+  --sidebar-border: oklch(0.42 0.05 245 / 45%);
+  --sidebar-ring: oklch(0.77 0.11 235);
+  --gradient-primary: linear-gradient(100deg, var(--primary) 0%, var(--primary-glow) 100%);
+  --gradient-page:
+    radial-gradient(1100px 520px at 50% -12%, color-mix(in oklab, var(--primary-glow) 30%, transparent), transparent 70%),
+    linear-gradient(180deg, oklch(0.2 0.04 250) 0%, var(--background) 520px);
+  --shadow-glow: 0 0 0 1px color-mix(in oklab, var(--primary) 35%, transparent),
+    0 12px 40px -12px color-mix(in oklab, var(--primary-glow) 60%, transparent);
+  --shadow-panel: 0 18px 40px -24px oklch(0.05 0.02 250 / 90%);
 }
 
 @layer base {
@@ -151,6 +136,28 @@
 
   body {
     background-color: var(--color-background);
+    background-image: var(--gradient-page);
+    background-repeat: no-repeat;
     color: var(--color-foreground);
+    font-family: var(--font-sans);
+    min-height: 100vh;
   }
+}
+
+@utility bg-gradient-primary {
+  background-image: var(--gradient-primary);
+}
+
+@utility text-gradient-primary {
+  background-image: var(--gradient-primary);
+  background-clip: text;
+  color: transparent;
+}
+
+@utility shadow-glow {
+  box-shadow: var(--shadow-glow);
+}
+
+@utility shadow-panel {
+  box-shadow: var(--shadow-panel);
 }

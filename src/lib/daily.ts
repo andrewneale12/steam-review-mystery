@@ -1,0 +1,165 @@
+import {
+  LAUNCH_DATE,
+  MAX_GUESSES,
+  type GameStatus,
+  type Guess,
+  type PlayerStats,
+} from "./game-types";
+
+const DAY_MS = 86_400_000;
+
+/** The shared game day: the calendar date in UTC, as YYYY-MM-DD. */
+export function utcDateString(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+}
+
+/** Puzzle number: launch day is #1. */
+export function dayNumber(date: string): number {
+  return daysBetween(LAUNCH_DATE, date) + 1;
+}
+
+export function msUntilNextUtcDay(now: Date = new Date()): number {
+  const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+  return next - now.getTime();
+}
+
+/** FNV-1a, 32-bit: stable across servers, so every player gets the same pick. */
+export function hashString(input: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/**
+ * Deterministic daily pick: the same date, pool and exclusions always give the same game.
+ * Games in `excluded` (recently used or already scheduled) are skipped while others remain.
+ */
+export function pickDailyGame<T extends { app_id: number }>(
+  date: string,
+  pool: readonly T[],
+  excluded: ReadonlySet<number>,
+): T | null {
+  const sorted = [...pool].sort((a, b) => a.app_id - b.app_id);
+  const fresh = sorted.filter((g) => !excluded.has(g.app_id));
+  const candidates = fresh.length > 0 ? fresh : sorted;
+  if (candidates.length === 0) return null;
+  return candidates[hashString(`steamguess:${date}`) % candidates.length] ?? null;
+}
+
+export function normalizeName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[®™©]/g, "")
+    .replace(/[^a-z0-9]+/g, "");
+}
+
+export function isCorrectGuess(
+  guess: { appId: number | null; name: string },
+  answer: { appId: number; name: string },
+): boolean {
+  if (guess.appId !== null && guess.appId === answer.appId) return true;
+  const a = normalizeName(guess.name);
+  return a.length > 0 && a === normalizeName(answer.name);
+}
+
+export function statusAfterGuess(guesses: readonly Guess[]): GameStatus {
+  if (guesses.some((g) => g.correct)) return "won";
+  return guesses.length >= MAX_GUESSES ? "lost" : "playing";
+}
+
+/** How many reviews a player may see: one to start, one more per wrong guess. */
+export function revealedReviewCount(
+  guessCount: number,
+  status: GameStatus,
+  totalReviews: number,
+): number {
+  if (status !== "playing") return totalReviews;
+  return Math.min(totalReviews, guessCount + 1);
+}
+
+export const EMPTY_STATS: PlayerStats = {
+  played: 0,
+  won: 0,
+  currentStreak: 0,
+  maxStreak: 0,
+  lastPlayedDate: null,
+  distribution: [0, 0, 0, 0, 0, 0],
+};
+
+/** Records a finished game. A streak counts consecutive UTC days won. */
+export function applyResult(
+  stats: PlayerStats,
+  date: string,
+  won: boolean,
+  guessesUsed: number,
+): PlayerStats {
+  if (stats.lastPlayedDate === date) return stats;
+  const continues = stats.lastPlayedDate !== null && addDays(stats.lastPlayedDate, 1) === date;
+  const currentStreak = won ? (continues ? stats.currentStreak : 0) + 1 : 0;
+  const distribution = Array.from({ length: MAX_GUESSES }, (_, i) => stats.distribution[i] ?? 0);
+  if (won && guessesUsed >= 1 && guessesUsed <= MAX_GUESSES) {
+    distribution[guessesUsed - 1] = (distribution[guessesUsed - 1] ?? 0) + 1;
+  }
+  return {
+    played: stats.played + 1,
+    won: stats.won + (won ? 1 : 0),
+    currentStreak,
+    maxStreak: Math.max(stats.maxStreak, currentStreak),
+    lastPlayedDate: date,
+    distribution,
+  };
+}
+
+/** The streak to show today: it is lost once a whole day passes without playing. */
+export function activeStreak(stats: PlayerStats, today: string): number {
+  if (stats.lastPlayedDate === null) return 0;
+  return daysBetween(stats.lastPlayedDate, today) <= 1 ? stats.currentStreak : 0;
+}
+
+export function winPercentage(stats: PlayerStats): number {
+  return stats.played === 0 ? 0 : Math.round((stats.won / stats.played) * 100);
+}
+
+export function buildShareText(input: {
+  dayNumber: number;
+  guesses: readonly Guess[];
+  status: GameStatus;
+  streak: number;
+  url: string;
+}): string {
+  const score = input.status === "won" ? String(input.guesses.length) : "X";
+  const squares = Array.from({ length: MAX_GUESSES }, (_, i) => {
+    const g = input.guesses[i];
+    if (!g) return "⬜";
+    if (g.correct) return "🟩";
+    return g.skipped ? "⬛" : "🟥";
+  }).join("");
+  const lines = [`SteamGuess #${input.dayNumber} ${score}/${MAX_GUESSES}`, squares];
+  if (input.streak > 1) lines.push(`🔥 ${input.streak} day streak`);
+  lines.push(input.url);
+  return lines.join("\n");
+}
+
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+export function formatHours(minutes: number): string {
+  const hours = minutes / 60;
+  return hours.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}

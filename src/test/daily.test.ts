@@ -8,6 +8,7 @@ import {
   buildShareText,
   dayNumber,
   endlessCandidates,
+  inSameSeries,
   isCorrectGuess,
   isSameSeries,
   judgeGuess,
@@ -15,6 +16,7 @@ import {
   pickDailyGame,
   revealedReviewCount,
   statusAfterGuess,
+  usableFranchises,
   utcDateString,
   winPercentage,
 } from "@/lib/daily";
@@ -92,6 +94,50 @@ describe("same-series guesses", () => {
     expect(judgeGuess({ appId: 620, name: "Portal 2" }, answer)).toMatchObject({ correct: true, sameSeries: false });
     expect(judgeGuess({ appId: 400, name: "Portal" }, answer)).toMatchObject({ correct: false, sameSeries: true });
     expect(judgeGuess({ appId: 105600, name: "Terraria" }, answer)).toMatchObject({ correct: false, sameSeries: false });
+  });
+});
+
+describe("same-series guesses with Steam franchise data", () => {
+  it("uses Steam's franchise when the titles alone would not match", () => {
+    expect(isSameSeries("Yakuza: Like a Dragon", "Yakuza 0")).toBe(true);
+    expect(isSameSeries("DOOM Eternal", "DOOM")).toBe(false);
+    expect(inSameSeries({ name: "DOOM Eternal", franchises: ["DOOM"] }, { name: "DOOM", franchises: ["DOOM"] })).toBe(true);
+    expect(
+      inSameSeries(
+        { name: "Ori and the Will of the Wisps", franchises: ["Ori"] },
+        { name: "Ori and the Blind Forest: Definitive Edition", franchises: ["Ori"] },
+      ),
+    ).toBe(true);
+    expect(
+      inSameSeries(
+        { name: "The Elder Scrolls IV: Oblivion", franchises: ["The Elder Scrolls"] },
+        { name: "Skyrim VR", franchises: ["Skyrim", "the elder scrolls®"] },
+      ),
+    ).toBe(true);
+  });
+
+  it("still matches when Steam lists a franchise for only one game, or for neither", () => {
+    expect(inSameSeries({ name: "The Witcher 3: Wild Hunt", franchises: [] }, { name: "Thronebreaker", franchises: ["THE WITCHER®"] })).toBe(true);
+    expect(inSameSeries({ name: "Portal" }, { name: "Portal 2", franchises: ["Portal"] })).toBe(true);
+    expect(inSameSeries({ name: "Left 4 Dead" }, { name: "Left 4 Dead 2" })).toBe(true);
+  });
+
+  it("keeps unrelated games apart", () => {
+    expect(inSameSeries({ name: "Terraria" }, { name: "Portal 2", franchises: ["Portal"] })).toBe(false);
+    expect(inSameSeries({ name: "Portal Knights" }, { name: "Portal 2", franchises: ["Portal"] })).toBe(false);
+    expect(inSameSeries({ name: "Hades", franchises: ["Hades"] }, { name: "Persona 5 Royal", franchises: ["Persona"] })).toBe(false);
+  });
+
+  it("ignores a franchise that is only the publisher or developer", () => {
+    expect(usableFranchises(["Valve", "Half-Life"], ["Valve"])).toEqual(["Half-Life"]);
+    expect(usableFranchises(["SEGA®"], ["SEGA"])).toEqual([]);
+  });
+
+  it("marks the stored guess yellow from franchise data", () => {
+    const answer = { appId: 379720, name: "DOOM" };
+    const guess = { appId: 782330, name: "DOOM Eternal" };
+    expect(judgeGuess(guess, answer)).toMatchObject({ correct: false, sameSeries: false });
+    expect(judgeGuess(guess, answer, { guess: ["DOOM"], answer: ["DOOM"] })).toMatchObject({ correct: false, sameSeries: true });
   });
 });
 

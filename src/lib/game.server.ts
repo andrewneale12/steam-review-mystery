@@ -5,6 +5,7 @@ import {
   addDays,
   applyResult,
   dayNumber,
+  isCorrectGuess,
   judgeGuess,
   pickDailyGame,
   revealedReviewCount,
@@ -24,7 +25,7 @@ import {
   type Review,
   type StateResult,
 } from "./game-types";
-import { SteamError, fetchGameReviews } from "./steam.server";
+import { SteamError, fetchFranchises, fetchGameReviews } from "./steam.server";
 
 // The answer and other players' progress must never reach a browser, so these tables have no
 // browser access at all; every read and write goes through this server-only module.
@@ -170,6 +171,24 @@ function buildState(
   };
 }
 
+/**
+ * Judges a guess against the answer on the server. For a wrong guess, Steam's franchise names for
+ * both games are looked up so a game from the answer's series is marked as such.
+ */
+export async function judgeAgainst(
+  guess: { appId: number | null; name: string },
+  answer: { appId: number; name: string },
+): Promise<Guess> {
+  if (guess.appId === null || isCorrectGuess(guess, answer)) return judgeGuess(guess, answer);
+  const franchises = await fetchFranchises([guess.appId, answer.appId]);
+  const guessFranchises = franchises.get(guess.appId);
+  const answerFranchises = franchises.get(answer.appId);
+  return judgeGuess(guess, answer, {
+    ...(guessFranchises ? { guess: guessFranchises } : {}),
+    ...(answerFranchises ? { answer: answerFranchises } : {}),
+  });
+}
+
 export function toError(error: unknown): GameError | null {
   if (error instanceof SteamError) return error.kind === "rate_limited" ? "steam_rate_limited" : "steam_unavailable";
   if (error instanceof NoGamesError) return "no_games";
@@ -208,7 +227,7 @@ export async function recordGuess(input: {
     if (progress.status === "playing") {
       const guess: Guess = input.skip
         ? { appId: null, name: "Skipped", correct: false, skipped: true }
-        : judgeGuess(input, { appId: daily.app_id, name: daily.name });
+        : await judgeAgainst(input, { appId: daily.app_id, name: daily.name });
       const guesses = [...progress.guesses, guess];
       const status = statusAfterGuess(guesses);
       // Only applies when no other request recorded a guess in the meantime.

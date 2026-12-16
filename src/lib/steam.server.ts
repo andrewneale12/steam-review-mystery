@@ -1,4 +1,5 @@
 import type { Review, SearchResult } from "./game-types";
+import { usableFranchises } from "./daily";
 import { REVIEWS_PER_GAME, selectReviews, type SteamReview } from "./reviews";
 
 export class SteamError extends Error {
@@ -13,10 +14,10 @@ const HEADERS = {
   Accept: "application/json",
 };
 
-async function steamJson(url: string): Promise<unknown> {
+async function steamJson(url: string, timeoutMs = 9000): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetch(url, { headers: HEADERS, redirect: "manual", signal: AbortSignal.timeout(9000) });
+    res = await fetch(url, { headers: HEADERS, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
   } catch (error) {
     console.error("Steam request failed", url, error);
     throw new SteamError("unavailable");
@@ -101,4 +102,67 @@ export async function fetchGameReviews(appId: number, name: string): Promise<Rev
     reviews = selectReviews([...helpful, ...recent], name);
   }
   return reviews;
+}
+
+const STORE_API = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/";
+const FRANCHISE_TTL_MS = 24 * 60 * 60_000;
+const FRANCHISE_CACHE_MAX = 2000;
+const franchiseCache = new Map<number, { at: number; names: string[] }>();
+
+type StoreItemsBody = {
+  response?: {
+    store_items?: {
+      appid?: number;
+      success?: number;
+      basic_info?: {
+        franchises?: { name?: string }[];
+        publishers?: { name?: string }[];
+        developers?: { name?: string }[];
+      };
+    }[];
+  };
+};
+
+const names = (list: { name?: string }[] | undefined): string[] =>
+  (list ?? []).flatMap((entry) => (typeof entry.name === "string" && entry.name ? [entry.name] : []));
+
+/**
+ * The series ("franchise") names Steam's store lists for each game, in one request. Games Steam
+ * gives no franchise get an empty list. A game is missing from the result when Steam could not be
+ * asked, so the caller falls back to comparing titles; this never throws.
+ */
+export async function fetchFranchises(appIds: readonly number[]): Promise<Map<number, string[]>> {
+  const found = new Map<number, string[]>();
+  const missing: number[] = [];
+  for (const id of new Set(appIds)) {
+    const hit = franchiseCache.get(id);
+    if (hit && Date.now() - hit.at < FRANCHISE_TTL_MS) found.set(id, hit.names);
+    else missing.push(id);
+  }
+  if (missing.length === 0) return found;
+
+  const input = {
+    ids: missing.map((appid) => ({ appid })),
+    context: { language: "english", country_code: "US" },
+    data_request: { include_basic_info: true },
+  };
+  try {
+    const params = new URLSearchParams({ input_json: JSON.stringify(input) });
+    const body = (await steamJson(`${STORE_API}?${params}`, 4000)) as StoreItemsBody;
+    for (const item of body.response?.store_items ?? []) {
+      if (typeof item.appid !== "number" || item.success !== 1) continue;
+      const info = item.basic_info;
+      const kept = usableFranchises(names(info?.franchises), [...names(info?.publishers), ...names(info?.developers)]);
+      if (franchiseCache.size >= FRANCHISE_CACHE_MAX) {
+        const oldest = franchiseCache.keys().next().value;
+        if (oldest !== undefined) franchiseCache.delete(oldest);
+      }
+      franchiseCache.set(item.appid, { at: Date.now(), names: kept });
+      found.set(item.appid, kept);
+    }
+  } catch (error) {
+    if (!(error instanceof SteamError)) throw error;
+    console.error("Steam franchise lookup failed; judging the series from titles", error.kind);
+  }
+  return found;
 }

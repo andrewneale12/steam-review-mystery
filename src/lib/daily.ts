@@ -97,7 +97,7 @@ export function seriesKey(name: string): string {
 }
 
 /**
- * Whether two different games belong to the same series, judged from their titles: the same
+ * Whether two different games belong to the same series, judged from their titles alone: the same
  * series part ("Fallout 4" and "Fallout: New Vegas"), or one title beginning with the other's
  * series part when that part is at least two words ("Resident Evil 4" and "Resident Evil Village").
  */
@@ -110,10 +110,60 @@ export function isSameSeries(guessName: string, answerName: string): boolean {
   return begins(guess, answer) || begins(answer, guess);
 }
 
-/** A player's guess as it is stored: right, wrong, or wrong but in the answer's series. */
+/** A series name as Steam writes it ("THE WITCHER®"), reduced for comparison ("witcher"). */
+export function franchiseKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[®™©]/g, "")
+    .replace(/[’']/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/^the\s+/, "");
+}
+
+/**
+ * The franchise names Steam lists for a game that really name a series. A name that is just the
+ * game's publisher or developer is dropped: it would tie together everything that company made.
+ */
+export function usableFranchises(franchises: readonly string[], companies: readonly string[]): string[] {
+  const companyKeys = new Set(companies.map(franchiseKey));
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const name of franchises) {
+    const key = franchiseKey(name);
+    if (key.length < 2 || companyKeys.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    kept.push(name);
+  }
+  return kept;
+}
+
+export type SeriesGame = { name: string; franchises?: readonly string[] };
+
+/**
+ * Whether two different games belong to the same series. Steam's franchise for each game decides
+ * when both have one in common ("DOOM" and "DOOM Eternal"). Steam leaves the franchise empty on
+ * many games, so a title is also compared with the other game's franchise ("Portal" against the
+ * "Portal" franchise of "Portal 2"), and finally the two titles with each other.
+ */
+export function inSameSeries(guess: SeriesGame, answer: SeriesGame): boolean {
+  const guessFranchises = guess.franchises ?? [];
+  const answerFranchises = answer.franchises ?? [];
+  const answerKeys = new Set(answerFranchises.map(franchiseKey));
+  if (guessFranchises.some((f) => answerKeys.has(franchiseKey(f)))) return true;
+  if (answerFranchises.some((f) => isSameSeries(guess.name, f))) return true;
+  if (guessFranchises.some((f) => isSameSeries(answer.name, f))) return true;
+  return isSameSeries(guess.name, answer.name);
+}
+
+/**
+ * A player's guess as it is stored: right, wrong, or wrong but in the answer's series.
+ * `franchises` are Steam's series names for each game, when the server could get them.
+ */
 export function judgeGuess(
   guess: { appId: number | null; name: string },
   answer: { appId: number; name: string },
+  franchises: { guess?: readonly string[]; answer?: readonly string[] } = {},
 ): Guess {
   const correct = isCorrectGuess(guess, answer);
   return {
@@ -121,7 +171,12 @@ export function judgeGuess(
     name: guess.name,
     correct,
     skipped: false,
-    sameSeries: !correct && isSameSeries(guess.name, answer.name),
+    sameSeries:
+      !correct &&
+      inSameSeries(
+        { name: guess.name, franchises: franchises.guess ?? [] },
+        { name: answer.name, franchises: franchises.answer ?? [] },
+      ),
   };
 }
 

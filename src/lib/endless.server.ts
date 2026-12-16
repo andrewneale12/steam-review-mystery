@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
-import { applyEndlessResult, endlessCandidates, judgeGuess, revealedReviewCount, statusAfterGuess, utcDateString } from "./daily";
+import { applyEndlessResult, endlessCandidates, revealedReviewCount, statusAfterGuess, utcDateString } from "./daily";
 import {
   MAX_GUESSES,
   MIN_REVIEWS,
@@ -13,7 +13,7 @@ import {
   type Guess,
   type Review,
 } from "./game-types";
-import { NoGamesError, fail, toError } from "./game.server";
+import { NoGamesError, fail, judgeAgainst, toError } from "./game.server";
 import { SteamError, fetchGameReviews } from "./steam.server";
 
 // Endless rounds follow the same secrecy rule as the daily game: the round's answer stays on the
@@ -278,7 +278,7 @@ export async function recordEndlessGuess(input: {
     if (round.status === "playing") {
       const guess: Guess = input.skip
         ? { appId: null, name: "Skipped", correct: false, skipped: true }
-        : judgeGuess(input, { appId: round.app_id, name: round.name });
+        : await judgeAgainst(input, { appId: round.app_id, name: round.name });
       const guesses = [...round.guesses, guess];
       const status = statusAfterGuess(guesses);
       // Only applies when no other request recorded a guess in the meantime.

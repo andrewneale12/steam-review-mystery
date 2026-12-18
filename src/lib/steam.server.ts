@@ -93,13 +93,15 @@ async function getAppReviews(appId: number, filter: "all" | "recent"): Promise<S
   throw lastError;
 }
 
-/** The reviews to show for a game, with the title hidden; fewer than six when Steam has few. */
+/** The reviews to show for a game, with its title and series hidden; fewer than six when Steam has few. */
 export async function fetchGameReviews(appId: number, name: string): Promise<Review[]> {
-  const helpful = await getAppReviews(appId, "all");
-  let reviews = selectReviews(helpful, name);
+  const [helpful, franchiseNames] = await Promise.all([getAppReviews(appId, "all"), fetchFranchises([appId])]);
+  // The series name gives the game away as well as the title; without Steam's answer only the title is hidden.
+  const franchises = franchiseNames.get(appId) ?? [];
+  let reviews = selectReviews(helpful, name, franchises);
   if (reviews.length < REVIEWS_PER_GAME) {
     const recent = await getAppReviews(appId, "recent");
-    reviews = selectReviews([...helpful, ...recent], name);
+    reviews = selectReviews([...helpful, ...recent], name, franchises);
   }
   return reviews;
 }

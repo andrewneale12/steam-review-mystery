@@ -74,7 +74,8 @@ export function isCorrectGuess(
   return a.length > 0 && a === normalizeName(answer.name);
 }
 
-const EDITION_WORDS =
+/** Edition wording at the end of a (lowercased) title, which is not part of the game's name. */
+export const EDITION_WORDS =
   /\s+(?:(?:special|definitive|enhanced|complete|legendary|anniversary|legacy|ultimate|deluxe|gold|game of the year|goty|pc)\s+edition|goty|remastered|remake|ultra deluxe|director'?s cut|hd|classic|legacy)$/;
 
 /** The series part of a title: no subtitle, edition wording or sequel number ("Portal 2" -> "portal"). */
